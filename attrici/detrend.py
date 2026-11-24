@@ -114,6 +114,8 @@ class Config:
     """Use v1.1.0 priors for pr and tasrange nu coefficients."""
     legacy_pr_missing_values: bool = False
     """Treat missing precipitation as dry days as in v1.1.0."""
+    legacy_hurs_bounds: bool = False
+    """Reject humidity above 100 percent as in v1.1.0."""
     logp_threshold: float = -300
     """Replace cfact with original y values when cell logp is below this threshold"""
 
@@ -384,6 +386,7 @@ def fit_and_detrend_cell(
         data,
         legacy_rsds_scaling=config.legacy_rsds_scaling,
         legacy_pr_missing_values=config.legacy_pr_missing_values,
+        legacy_hurs_bounds=config.legacy_hurs_bounds,
         calibration_times=None if config.legacy_full_period_scaling else subset_times,
     )
 

@@ -604,13 +604,14 @@ class Hurs(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, legacy_bounds=False):
+        self.legacy_bounds = legacy_bounds
         self.validate(data)
         self.y_scaled, self.scaling = self.scale(data)
 
     # docstr-coverage:inherited
     def validate(self, data):
-        check_bounds(data, lower=0.0)
+        check_bounds(data, lower=0.0, upper=100.0 if self.legacy_bounds else None)
         check_units(data, "%")
 
     def scale(self, data):
@@ -910,6 +911,7 @@ def create_variable(
     legacy_rsds_scaling=False,
     calibration_times=None,
     legacy_pr_missing_values=False,
+    legacy_hurs_bounds=False,
 ):
     """
     Returns a Variable instance based on a string abbreviation.
@@ -929,6 +931,8 @@ def create_variable(
         Observation timestamps used to derive scaling, applied to all supplied data.
     legacy_pr_missing_values : bool
         If True, treat missing precipitation observations as dry days as in v1.1.0.
+    legacy_hurs_bounds : bool
+        If True, reject humidity above 100 percent as in v1.1.0.
 
     Returns
     -------
@@ -962,6 +966,8 @@ def create_variable(
             legacy_missing_values=legacy_pr_missing_values,
             calibration_times=calibration_times,
         )
-    if variable in ("hurs", "tasskew"):
+    if variable == "hurs":
+        return Hurs(data, legacy_bounds=legacy_hurs_bounds)
+    if variable == "tasskew":
         return MODEL_FOR_VAR[variable](data)
     return MODEL_FOR_VAR[variable](data, calibration_times=calibration_times)
