@@ -1,5 +1,6 @@
 """ATTRICI model using Scipy."""
 
+from copy import copy
 from dataclasses import dataclass
 from typing import Callable
 
@@ -335,6 +336,14 @@ class DistributionScipy:
             params_dict[name] = p
         return res + np.sum(self.logpdf(self.observed, **params_dict))
 
+    def observation_log_likelihood(self, params):
+        """Calculate the log-likelihood contribution from the observations."""
+        params_dict = {
+            name: parameter.estimate(params)[0]
+            for name, parameter in self.parameters.items()
+        }
+        return np.sum(self.logpdf(self.observed, **params_dict))
+
 
 def distribution_beta(x, mu, phi):
     """
@@ -509,7 +518,7 @@ class ModelScipy(Model):
 
     def fit(self, **kwargs):
         """
-        Fit the model using maximum likelihood estimation.
+        Fit the model using maximum a posteriori (MAP) estimation.
 
         Parameters
         ----------
@@ -521,13 +530,22 @@ class ModelScipy(Model):
         dict
             Dictionary containing the log probability and parameter values.
         """
+        options = {"maxiter": 10000, "maxfun": 1000000, "ftol": 1e-12, "gtol": 1e-6}
         result = minimize(
             lambda params: -sum(d.log_likelihood(params) for d in self._distributions),
             self._initial_params,
             method="L-BFGS-B",
+            options=options,
+        )
+        if not result.success or not np.isfinite(result.fun):
+            raise RuntimeError(f"SciPy MAP optimization failed: {result.message}")
+        prior_logp = sum(
+            parameter.estimate(result.x)[1]
+            for parameter in self._parameter_models.values()
         )
         return {
-            "logp": -result.fun,
+            "logp": prior_logp,
+            "log_posterior": -result.fun,
             "params": result.x,
         }
 
@@ -549,6 +567,15 @@ class ModelScipy(Model):
         """
         return trace["logp"]
 
+    def estimate_log_likelihood(self, trace, **kwargs):
+        """Estimate the observation log-likelihood at the fitted parameters."""
+        return float(
+            sum(
+                distribution.observation_log_likelihood(trace["params"])
+                for distribution in self._distributions
+            )
+        )
+
     def estimate_distribution(self, trace, predictor, **kwargs):
         """
         Estimate the distribution parameters.
@@ -569,7 +596,8 @@ class ModelScipy(Model):
         """
         params = {}
         for name, parameter_model in self._parameter_models.items():
-            parameter_model.set_predictor_data(predictor)
-            params[name], _ = parameter_model.estimate(trace["params"])
+            prediction_model = copy(parameter_model)
+            prediction_model.set_predictor_data(predictor)
+            params[name], _ = prediction_model.estimate(trace["params"])
 
         return self._distribution_class(**params)
