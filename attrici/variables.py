@@ -369,9 +369,13 @@ class Pr(Variable):
     """Dry day threshold in kg m-2 s-1; "dry day" == 0.1mm/day / (86400s/day)"""
 
     # docstr-coverage:inherited
-    def __init__(self, data, calibration_times=None):
+    def __init__(self, data, calibration_times=None, legacy_missing_values=False):
         self.validate(data)
-        self.y_scaled, self.scaling = self.scale(data, calibration_times)
+        self.legacy_missing_values = legacy_missing_values
+        self.missing = ~np.isfinite(data)
+        self.y_scaled, self.scaling = self.scale(
+            data.where(~self.missing), calibration_times
+        )
 
     # docstr-coverage:inherited
     def validate(self, data):
@@ -428,6 +432,9 @@ class Pr(Variable):
     # docstr-coverage:inherited
     def create_model(self, statistical_model_class, predictor, **kwargs):
         observation = self.y_scaled.sel(time=predictor.time)
+        if not self.legacy_missing_values:
+            observation = observation.sel(time=~self.missing.sel(time=observation.time))
+            predictor = predictor.sel(time=observation.time)
 
         modes = kwargs.get("modes")
         probability_link = (
@@ -505,6 +512,8 @@ class Pr(Variable):
             ).item(),
         )
 
+        if not self.legacy_missing_values:
+            cfact[self.missing.values] = np.nan
         return cfact
 
     # docstr-coverage:inherited
@@ -890,7 +899,13 @@ class Wind(Variable):
         return rescale(scaled_data, self.scaling)
 
 
-def create_variable(variable, data, legacy_rsds_scaling=False, calibration_times=None):
+def create_variable(
+    variable,
+    data,
+    legacy_rsds_scaling=False,
+    calibration_times=None,
+    legacy_pr_missing_values=False,
+):
     """
     Returns a Variable instance based on a string abbreviation.
 
@@ -907,6 +922,8 @@ def create_variable(variable, data, legacy_rsds_scaling=False, calibration_times
         If True, use the previous fixed 0-501 scaling for rsds.
     calibration_times : array-like, optional
         Observation timestamps used to derive scaling, applied to all supplied data.
+    legacy_pr_missing_values : bool
+        If True, treat missing precipitation observations as dry days as in v1.1.0.
 
     Returns
     -------
@@ -932,6 +949,12 @@ def create_variable(variable, data, legacy_rsds_scaling=False, calibration_times
         return MODEL_FOR_VAR[variable](
             data,
             legacy_scaling=legacy_rsds_scaling,
+            calibration_times=calibration_times,
+        )
+    if variable == "pr":
+        return Pr(
+            data,
+            legacy_missing_values=legacy_pr_missing_values,
             calibration_times=calibration_times,
         )
     if variable in ("hurs", "tasskew"):

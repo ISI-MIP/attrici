@@ -112,6 +112,8 @@ class Config:
     """Use the previous fixed 0-501 scaling for rsds"""
     legacy_nu_priors: bool = False
     """Use v1.1.0 priors for pr and tasrange nu coefficients."""
+    legacy_pr_missing_values: bool = False
+    """Treat missing precipitation as dry days as in v1.1.0."""
     logp_threshold: float = -300
     """Replace cfact with original y values when cell logp is below this threshold"""
 
@@ -381,6 +383,7 @@ def fit_and_detrend_cell(
         config.variable,
         data,
         legacy_rsds_scaling=config.legacy_rsds_scaling,
+        legacy_pr_missing_values=config.legacy_pr_missing_values,
         calibration_times=None if config.legacy_full_period_scaling else subset_times,
     )
 
@@ -434,6 +437,7 @@ def fit_and_detrend_cell(
                 "legacy_full_period_scaling": config.legacy_full_period_scaling,
                 "legacy_rsds_scaling": config.legacy_rsds_scaling,
                 "legacy_nu_priors": config.legacy_nu_priors,
+                "legacy_pr_missing_values": config.legacy_pr_missing_values,
                 "variable": config.variable,
                 "data": data.values,
                 "time": data.time.values,

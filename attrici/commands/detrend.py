@@ -269,6 +269,12 @@ def add_parser(subparsers):
     )
     group.add_argument("--progressbar", action="store_true", help="Show progress bar")
     group.add_argument(
+        "--legacy-pr-missing-values",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Treat missing precipitation as dry days as in v1.1.0",
+    )
+    group.add_argument(
         "--legacy-nu-priors",
         action="store_true",
         default=argparse.SUPPRESS,
