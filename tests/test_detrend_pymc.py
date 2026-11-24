@@ -1,11 +1,17 @@
+import importlib
+import subprocess
+import sys
+from dataclasses import replace
+from pathlib import Path
+
 import netCDF4  # noqa Used to suppress warning https://github.com/pydata/xarray/issues/7259
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-import subprocess
-import importlib
 from loguru import logger
+
+from attrici.detrend import Config
 
 solvers = []
 if importlib.util.find_spec("pymc3") is not None:
@@ -158,3 +164,84 @@ def test_detrend_run_sfc_wind(solver):
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=1e-06)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
+
+
+@pytest.mark.parametrize("solver", solvers)
+@pytest.mark.slow
+def test_saved_trace_preserves_overlap_with_different_application_scaling(
+    solver, tmp_path
+):
+    with xr.open_dataset("tests/data/20CRv3-ERA5_germany_obs.nc") as source:
+        observations = (
+            source[["tas"]]
+            .sel(time=slice("2000", "2002"), lat=[50.75], lon=[9.25])
+            .load()
+        )
+    with xr.open_dataset("tests/data/20CRv3-ERA5_germany_ssa_gmt.nc") as source:
+        gmt = source[["tas"]].sel(time=slice("2000", "2002")).load()
+
+    config = Config(
+        gmt_file=tmp_path / "gmt-fit.nc",
+        input_file=tmp_path / "obs-fit.nc",
+        variable="tas",
+        output_dir=tmp_path / "fit",
+        solver=solver,
+        modes=1,
+        start_date="2000-01-01",
+        stop_date="2001-12-31",
+        gmt_calibration_start="2000-01-01",
+        gmt_calibration_stop="2001-12-31",
+        legacy_full_period_scaling=True,
+    )
+    observations.sel(time=slice(None, config.stop_date)).to_netcdf(config.input_file)
+    gmt.sel(time=slice(None, config.stop_date)).to_netcdf(config.gmt_file)
+    config_file = tmp_path / "fit.toml"
+    config_file.write_text(config.to_toml())
+    command = [
+        sys.executable,
+        "-m",
+        "attrici",
+        "detrend",
+        "--solver",
+        solver,
+        "--logp-threshold=-inf",
+        "--report-variables",
+        "y",
+        "cfact",
+    ]
+    subprocess.run(
+        [*command, "--config", str(config_file), "--write-trace"],
+        check=True,
+    )
+    timeseries = Path("timeseries/tas/lat_50.75/ts_lat50.75_lon9.25.nc")
+    original = xr.load_dataset(config.output_dir / timeseries)
+    assert not np.array_equal(original.cfact.values, original.y.values)
+
+    # Change the application range while keeping calibration data and GMT unchanged.
+    extended = observations.copy(deep=True)
+    extended["tas"] = extended.tas.where(
+        extended.time <= np.datetime64(config.stop_date), extended.tas + 20
+    )
+    assert (
+        extended.tas.max()
+        > observations.sel(time=slice(None, config.stop_date)).tas.max()
+    )
+    extended.to_netcdf(tmp_path / "obs-extended.nc")
+    gmt.to_netcdf(tmp_path / "gmt-extended.nc")
+    replay = replace(
+        config,
+        gmt_file=tmp_path / "gmt-extended.nc",
+        input_file=tmp_path / "obs-extended.nc",
+        output_dir=tmp_path / "replay",
+        trace_file=config.output_dir / "trace/tas/lat_50.75/trace_lat50.75_lon9.25.nc",
+    )
+    config_file = tmp_path / "replay.toml"
+    config_file.write_text(replay.to_toml())
+    subprocess.run(
+        [*command, "--config", str(config_file)],
+        check=True,
+    )
+    actual = xr.load_dataset(replay.output_dir / timeseries)
+    np.testing.assert_allclose(
+        actual.cfact.sel(time=original.time), original.cfact, rtol=0, atol=1e-5
+    )
