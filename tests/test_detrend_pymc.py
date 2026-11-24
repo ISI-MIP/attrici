@@ -22,8 +22,10 @@ if len(solvers) == 0:
     raise ImportError("Neither PyMC3 nor PyMC5 could be imported")
 
 
-def detrend_run(variable_name, solver):
+def detrend_run(variable_name, solver, tmp_path):
     command = [
+        sys.executable,
+        "-m",
         "attrici",
         "detrend",
         "--gmt-file",
@@ -33,7 +35,7 @@ def detrend_run(variable_name, solver):
         "--mask-file",
         "./tests/data/mask_lat50.75_lon9.25.nc",
         "--output-dir",
-        f"./tests/data/output/{solver}",
+        str(tmp_path),
         "--variable",
         variable_name,
         "--stop-date",
@@ -60,7 +62,7 @@ def detrend_run(variable_name, solver):
     desired = desired.drop("ds", axis=1)
 
     actual = xr.load_dataset(
-        f"./tests/data/output/{solver}/timeseries/{variable_name}/lat_50.75/ts_lat50.75_lon9.25.nc"
+        f"{tmp_path}/timeseries/{variable_name}/lat_50.75/ts_lat50.75_lon9.25.nc"
     ).to_dataframe()
 
     return actual, desired
@@ -68,8 +70,8 @@ def detrend_run(variable_name, solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_tas(solver):
-    actual, desired = detrend_run("tas", solver)
+def test_detrend_run_tas(solver, tmp_path):
+    actual, desired = detrend_run("tas", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
@@ -77,8 +79,8 @@ def test_detrend_run_tas(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_tasskew(solver):
-    actual, desired = detrend_run("tasskew", solver)
+def test_detrend_run_tasskew(solver, tmp_path):
+    actual, desired = detrend_run("tasskew", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
@@ -86,9 +88,9 @@ def test_detrend_run_tasskew(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_tasrange(solver):
+def test_detrend_run_tasrange(solver, tmp_path):
     # Unit of tasrange: K
-    actual, desired = detrend_run("tasrange", solver)
+    actual, desired = detrend_run("tasrange", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=1e-06, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
@@ -99,9 +101,9 @@ def test_detrend_run_tasrange(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_pr(solver):
+def test_detrend_run_pr(solver, tmp_path):
     # Unit of pr: kg m-2 s-1
-    actual, desired = detrend_run("pr", solver)
+    actual, desired = detrend_run("pr", solver, tmp_path)
 
     # Days with rain in both
     data = pd.DataFrame(
@@ -123,8 +125,8 @@ def test_detrend_run_pr(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_ps(solver):
-    actual, desired = detrend_run("ps", solver)
+def test_detrend_run_ps(solver, tmp_path):
+    actual, desired = detrend_run("ps", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
@@ -132,8 +134,8 @@ def test_detrend_run_ps(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_hurs(solver):
-    actual, desired = detrend_run("hurs", solver)
+def test_detrend_run_hurs(solver, tmp_path):
+    actual, desired = detrend_run("hurs", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
@@ -141,8 +143,8 @@ def test_detrend_run_hurs(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_rsds(solver):
-    actual, desired = detrend_run("rsds", solver)
+def test_detrend_run_rsds(solver, tmp_path):
+    actual, desired = detrend_run("rsds", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
@@ -150,8 +152,8 @@ def test_detrend_run_rsds(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_rlds(solver):
-    actual, desired = detrend_run("rlds", solver)
+def test_detrend_run_rlds(solver, tmp_path):
+    actual, desired = detrend_run("rlds", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
@@ -159,8 +161,8 @@ def test_detrend_run_rlds(solver):
 
 @pytest.mark.parametrize("solver", solvers)
 @pytest.mark.slow
-def test_detrend_run_sfc_wind(solver):
-    actual, desired = detrend_run("sfcWind", solver)
+def test_detrend_run_sfc_wind(solver, tmp_path):
+    actual, desired = detrend_run("sfcWind", solver, tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=1e-06)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)

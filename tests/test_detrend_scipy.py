@@ -9,13 +9,13 @@ import xarray as xr
 from attrici.detrend import Config, detrend
 
 
-def detrend_run(variable_name):
+def detrend_run(variable_name, tmp_path):
     config = Config(
         gmt_file=Path("./tests/data/20CRv3-ERA5_germany_ssa_gmt.nc"),
         input_file=Path("./tests/data/20CRv3-ERA5_germany_obs.nc"),
         mask_file=Path("./tests/data/mask_lat50.75_lon9.25.nc"),
         variable=variable_name,
-        output_dir=Path("./tests/data/output/scipy"),
+        output_dir=tmp_path,
         overwrite=True,
         report_variables=["y", "cfact"],
         solver="scipy",
@@ -32,7 +32,7 @@ def detrend_run(variable_name):
     desired = desired.drop("ds", axis=1)
 
     actual = xr.load_dataset(
-        f"./tests/data/output/pymc5/timeseries/{variable_name}/lat_50.75/ts_lat50.75_lon9.25.nc"
+        f"{tmp_path}/timeseries/{variable_name}/lat_50.75/ts_lat50.75_lon9.25.nc"
     ).to_dataframe()
 
     return actual, desired
@@ -42,29 +42,29 @@ rtol = 1e-02
 
 
 @pytest.mark.slow
-def test_detrend_run_tas():
-    actual, desired = detrend_run("tas")
+def test_detrend_run_tas(tmp_path):
+    actual, desired = detrend_run("tas", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=rtol, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_tasskew():
-    actual, desired = detrend_run("tasskew")
+def test_detrend_run_tasskew(tmp_path):
+    actual, desired = detrend_run("tasskew", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=rtol, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_tasrange():
-    actual, desired = detrend_run("tasrange")
+def test_detrend_run_tasrange(tmp_path):
+    actual, desired = detrend_run("tasrange", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=0.19, atol=0.1)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_pr():
-    actual, desired = detrend_run("pr")
+def test_detrend_run_pr(tmp_path):
+    actual, desired = detrend_run("pr", tmp_path)
 
     # Days with rain in both
     data = pd.DataFrame(
@@ -85,35 +85,35 @@ def test_detrend_run_pr():
 
 
 @pytest.mark.slow
-def test_detrend_run_ps():
-    actual, desired = detrend_run("ps")
+def test_detrend_run_ps(tmp_path):
+    actual, desired = detrend_run("ps", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=rtol, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_hurs():
-    actual, desired = detrend_run("hurs")
+def test_detrend_run_hurs(tmp_path):
+    actual, desired = detrend_run("hurs", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=0.11, atol=0.1)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_rsds():
-    actual, desired = detrend_run("rsds")
+def test_detrend_run_rsds(tmp_path):
+    actual, desired = detrend_run("rsds", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=rtol, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_rlds():
-    actual, desired = detrend_run("rlds")
+def test_detrend_run_rlds(tmp_path):
+    actual, desired = detrend_run("rlds", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=rtol, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
 
 @pytest.mark.slow
-def test_detrend_run_sfc_wind():
-    actual, desired = detrend_run("sfcWind")
+def test_detrend_run_sfc_wind(tmp_path):
+    actual, desired = detrend_run("sfcWind", tmp_path)
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=0.16, atol=1e-01)
     np.testing.assert_allclose(actual.y, desired.y)
