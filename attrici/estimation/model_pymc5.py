@@ -143,10 +143,16 @@ class AttriciGLMPymc5:
             pytensor.Tensor
                 The linear model for the parameter.
             """
+            # Keep v1.1.0 coefficient creation order: it affects PyMC's optimizer path.
             weights_longterm_intercept = pm.Normal(
                 f"weights_{self.name}_longterm_intercept",
                 mu=AttriciGLMPymc5.PRIOR_INTERCEPT_MU,
                 sigma=AttriciGLMPymc5.PRIOR_INTERCEPT_SIGMA,
+            )
+            weights_longterm_trend = pm.Normal(
+                f"weights_{self.name}_longterm_trend",
+                mu=AttriciGLMPymc5.PRIOR_TREND_MU,
+                sigma=AttriciGLMPymc5.PRIOR_TREND_SIGMA,
             )
             weights_fc_intercept = pm.math.concatenate(
                 [
@@ -167,11 +173,6 @@ class AttriciGLMPymc5:
                     * oscillations,
                 ],
                 axis=1,
-            )
-            weights_longterm_trend = pm.Normal(
-                f"weights_{self.name}_longterm_trend",
-                mu=AttriciGLMPymc5.PRIOR_TREND_MU,
-                sigma=AttriciGLMPymc5.PRIOR_TREND_SIGMA,
             )
             weights_fc_trend = pm.Normal(
                 f"weights_{self.name}_fc_trend",
@@ -594,6 +595,7 @@ class ModelPymc5(Model):
                 predictor = collect_windows(predictor, window_size)
                 observed = collect_windows(observed, window_size)
 
+            # Keep v1.1.0 parameter order below; it can affect fitted values.
             if distribution == distributions.BernoulliGamma:
                 observed_gamma = observed.sel(time=observed.notnull())
 
@@ -619,8 +621,8 @@ class ModelPymc5(Model):
                 )
 
             elif distribution == distributions.Gamma:
-                mu = self._parameter_models["mu"].build(predictor)
                 nu = self._parameter_models["nu"].build(predictor)
+                mu = self._parameter_models["mu"].build(predictor)
                 pm.Deterministic("logp", self._model.varlogp)
                 pm.Gamma(
                     "observation",
@@ -641,8 +643,8 @@ class ModelPymc5(Model):
                 )
 
             elif distribution == distributions.Beta:
-                mu = self._parameter_models["mu"].build(predictor)
                 phi = self._parameter_models["phi"].build(predictor)
+                mu = self._parameter_models["mu"].build(predictor)
                 pm.Deterministic("logp", self._model.varlogp)
                 pm.Beta(
                     "observation",
@@ -652,8 +654,8 @@ class ModelPymc5(Model):
                 )
 
             elif distribution == distributions.Weibull:
-                alpha = self._parameter_models["alpha"].build(predictor)
                 beta = self._parameter_models["beta"].build(predictor)
+                alpha = self._parameter_models["alpha"].build(predictor)
                 pm.Deterministic("logp", self._model.varlogp)
                 pm.Weibull("observation", alpha=alpha, beta=beta, observed=observed)
 
