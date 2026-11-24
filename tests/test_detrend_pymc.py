@@ -36,6 +36,8 @@ def detrend_run(variable_name, solver, tmp_path):
         "./tests/data/mask_lat50.75_lon9.25.nc",
         "--output-dir",
         str(tmp_path),
+        "--legacy-v1-1",
+        "--legacy-full-period-scaling",
         "--variable",
         variable_name,
         "--stop-date",
@@ -94,9 +96,7 @@ def test_detrend_run_tasrange(solver, tmp_path):
     np.testing.assert_allclose(actual.cfact, desired.cfact, rtol=1e-06, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
 
-    # Skipping logp comparison for variables with inconsistent,
-    # prior distributions, fixed in https://github.com/ISI-MIP/attrici/pull/101
-    # np.testing.assert_allclose(actual.logp, desired.logp)
+    np.testing.assert_allclose(actual.logp, desired.logp)
 
 
 @pytest.mark.parametrize("solver", solvers)
@@ -118,9 +118,7 @@ def test_detrend_run_pr(solver, tmp_path):
 
     np.testing.assert_allclose(actual.y, desired.y)
 
-    # Skipping logp comparison for variables with inconsistent
-    # prior distributions, fixed in https://github.com/ISI-MIP/attrici/pull/101
-    # np.testing.assert_allclose(actual.logp, desired.logp)
+    np.testing.assert_allclose(actual.logp, desired.logp, atol=1e-05)
 
 
 @pytest.mark.parametrize("solver", solvers)
