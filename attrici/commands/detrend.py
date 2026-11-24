@@ -269,6 +269,12 @@ def add_parser(subparsers):
     )
     group.add_argument("--progressbar", action="store_true", help="Show progress bar")
     group.add_argument(
+        "--legacy-nu-priors",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Use v1.1.0 nu coefficient priors for pr and tasrange",
+    )
+    group.add_argument(
         "--legacy-full-period-scaling",
         action="store_true",
         default=argparse.SUPPRESS,

@@ -156,7 +156,7 @@ class AttriciGLMScipy:
                     stats.norm.logpdf(
                         weights_fc_intercept[i],
                         loc=AttriciGLMScipy.PRIOR_INTERCEPT_MU,
-                        scale=1 / (2 * (i // 2) + 1),
+                        scale=self.modes.seasonal_prior_sigma(self.name, i // 2),
                     )
                     for i in range(2 * self.modes.number)
                 ]
@@ -268,7 +268,7 @@ class AttriciGLMScipy:
                     stats.norm.logpdf(
                         weights_fc_intercept[i],
                         loc=AttriciGLMScipy.PRIOR_INTERCEPT_MU,
-                        scale=1 / (2 * (i // 2) + 1),
+                        scale=self.modes.seasonal_prior_sigma(self.name, i // 2),
                     )
                     for i in range(2 * self.modes.number)
                 ]

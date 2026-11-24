@@ -110,6 +110,8 @@ class Config:
     series"""
     legacy_rsds_scaling: bool = False
     """Use the previous fixed 0-501 scaling for rsds"""
+    legacy_nu_priors: bool = False
+    """Use v1.1.0 priors for pr and tasrange nu coefficients."""
     logp_threshold: float = -300
     """Replace cfact with original y values when cell logp is below this threshold"""
 
@@ -418,6 +420,7 @@ def fit_and_detrend_cell(
             reference_time=data.time.min()
             if config.legacy_full_period_scaling
             else np.asarray(subset_times).min(),
+            legacy_nu_priors=config.legacy_nu_priors,
         ),
         window_size=config.window_size,
     )
@@ -430,6 +433,7 @@ def fit_and_detrend_cell(
             {
                 "legacy_full_period_scaling": config.legacy_full_period_scaling,
                 "legacy_rsds_scaling": config.legacy_rsds_scaling,
+                "legacy_nu_priors": config.legacy_nu_priors,
                 "variable": config.variable,
                 "data": data.values,
                 "time": data.time.values,
@@ -670,7 +674,9 @@ def fit_and_detrend_cell(
                 model_class,
                 predictor,
                 modes=ModesDescription(
-                    number=config.modes, reference_time=predictor.time.min()
+                    number=config.modes,
+                    reference_time=predictor.time.min(),
+                    legacy_nu_priors=config.legacy_nu_priors,
                 ),
                 window_size=config.window_size,
             )

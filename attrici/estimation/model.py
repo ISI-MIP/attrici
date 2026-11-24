@@ -61,10 +61,18 @@ class ModesDescription:
     reference_time : np.datetime64 or None
         Fourier phase origin. Use the calibration start, or the application start
         for v1.1.0 full-period preprocessing. If None, use day-of-year instead.
+    legacy_nu_priors : bool
+        Use the v1.1.0 prior exception for nu coefficients.
     """
 
     number: int
     reference_time: np.datetime64 | None
+    legacy_nu_priors: bool = False
+
+    def seasonal_prior_sigma(self, name, pair):
+        """Return the coefficient-pair prior, including the v1.1.0 nu exception."""
+        factor = 1 if self.legacy_nu_priors and name == "nu" else 2
+        return 1 / (factor * pair + 1)
 
 
 class Model:

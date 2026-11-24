@@ -214,7 +214,7 @@ class AttriciGLMPymc3:
                     pm.Normal(
                         f"weights_{self.name}_fc_intercept_{i}",
                         mu=AttriciGLMPymc3.PRIOR_INTERCEPT_MU,
-                        sigma=1 / (2 * i + 1),
+                        sigma=self.modes.seasonal_prior_sigma(self.name, i),
                         shape=2,
                     )
                     for i in range(self.modes.number)
@@ -337,7 +337,7 @@ class AttriciGLMPymc3:
                     pm.Normal(
                         f"weights_{self.name}_fc_intercept_{i}",
                         mu=0,
-                        sigma=1 / (2 * i + 1),
+                        sigma=self.modes.seasonal_prior_sigma(self.name, i),
                         shape=2,
                     )
                     for i in range(self.modes.number)
