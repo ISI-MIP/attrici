@@ -319,7 +319,8 @@ def add_parser(subparsers):
         "--report-variables",
         nargs="+",
         help=(
-            "Variables to report, e.g. `--report-variables cfact gof_ks`; "
+            "Variables to report, e.g. "
+            "`--report-variables cfact gof_ks fit_converged fit_message`; "
             "log_likelihood is available for scipy and pymc5"
         ),
     )

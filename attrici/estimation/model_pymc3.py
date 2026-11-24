@@ -34,7 +34,7 @@ import numpy as np
 from loguru import logger
 
 from attrici import distributions
-from attrici.estimation.model import Model, ModesDescription
+from attrici.estimation.model import Model, ModesDescription, fit_diagnostics
 from attrici.util import calc_oscillations
 
 # monkey patch for newer numpy versions
@@ -514,11 +514,16 @@ class ModelPymc3(Model):
         """
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore")
-            traces = pm.find_MAP(model=self._model, progressbar=progressbar)
+            traces, result = pm.find_MAP(
+                model=self._model, progressbar=progressbar, return_raw=True
+            )
             return {
-                k: v
-                for k, v in traces.items()
-                if k == "logp" or k.startswith("weights_")
+                **{
+                    k: v
+                    for k, v in traces.items()
+                    if k == "logp" or k.startswith("weights_")
+                },
+                **fit_diagnostics(result),
             }
 
     def estimate_logp(self, trace, progressbar=False, **kwargs):
@@ -541,7 +546,7 @@ class ModelPymc3(Model):
         """
         with self._model:
             sample = pm.sample_posterior_predictive(
-                [trace],
+                [{k: v for k, v in trace.items() if k.startswith("weights_")}],
                 var_names=["logp"],
                 samples=1,
                 progressbar=progressbar,
@@ -574,7 +579,7 @@ class ModelPymc3(Model):
                 parameter_model.set_predictor_data(predictor)
 
             sample = pm.sample_posterior_predictive(
-                [trace],
+                [{k: v for k, v in trace.items() if k.startswith("weights_")}],
                 var_names=list(self._parameter_models.keys()),
                 samples=1,
                 progressbar=progressbar,

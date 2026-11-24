@@ -13,7 +13,7 @@ from scipy import stats
 from scipy.optimize import minimize
 
 from attrici import distributions
-from attrici.estimation.model import Model, ModesDescription
+from attrici.estimation.model import Model, ModesDescription, fit_diagnostics
 from attrici.util import calc_oscillations
 
 
@@ -547,6 +547,7 @@ class ModelScipy(Model):
             "logp": prior_logp,
             "log_posterior": -result.fun,
             "params": result.x,
+            **fit_diagnostics(result),
         }
 
     def estimate_logp(self, trace, **kwargs):

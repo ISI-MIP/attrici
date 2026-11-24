@@ -22,7 +22,7 @@ from loguru import logger
 from pymc.pytensorf import pt
 
 from attrici import distributions
-from attrici.estimation.model import Model, ModesDescription
+from attrici.estimation.model import Model, ModesDescription, fit_diagnostics
 from attrici.util import calc_oscillations, collect_windows
 
 # Suppress verbose PyMC logging output
@@ -687,9 +687,16 @@ class ModelPymc5(Model):
         dict
             A dictionary containing the parameter estimates, the "traces".
         """
-        traces = pm.find_MAP(model=self._model, progressbar=progressbar)
+        traces, result = pm.find_MAP(
+            model=self._model, progressbar=progressbar, return_raw=True
+        )
         return {
-            k: v for k, v in traces.items() if k == "logp" or k.startswith("weights_")
+            **{
+                k: v
+                for k, v in traces.items()
+                if k == "logp" or k.startswith("weights_")
+            },
+            **fit_diagnostics(result),
         }
 
     def estimate_logp(self, trace, progressbar=False, **kwargs):

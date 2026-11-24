@@ -41,7 +41,7 @@ from loguru import logger
 from tqdm import tqdm
 
 from attrici.distributions import BernoulliGamma
-from attrici.estimation.model import ModesDescription
+from attrici.estimation.model import ModesDescription, fit_diagnostics
 from attrici.util import get_data_provenance_metadata, timeit
 from attrici.variables import create_variable
 
@@ -225,7 +225,7 @@ def save_compressed_netcdf(ds, filename, chunks=None, encoding=None):
             The full encoding for the variable
         """
         enc = encoding.get(varname, {})
-        enc["zlib"] = True
+        enc["zlib"] = ds[varname].dtype.kind not in "OUS"
         chunks = ds[varname].chunks
         if chunks is not None:
             enc["chunksizes"] = list(c[0] for c in chunks)
@@ -677,6 +677,23 @@ def fit_and_detrend_cell(
             coords={"lat": [data.lat], "lon": [data.lon]},
             dims=("lat", "lon"),
         )
+    diagnostic_values = fit_diagnostics(None)
+    diagnostic_values["fit_message"] = "Unavailable in supplied trace"
+    diagnostic_values.update({k: trace[k] for k in diagnostic_values if k in trace})
+    for key, value in diagnostic_values.items():
+        ds[key] = xr.DataArray(
+            np.asarray(value).reshape(1, 1),
+            coords={"lat": [data.lat], "lon": [data.lon]},
+            dims=("lat", "lon"),
+        )
+    ds["fit_converged"].attrs.update(
+        flag_values=np.array([-1, 0, 1], dtype="int8"),
+        flag_meanings="unknown not_converged converged",
+    )
+    ds["fit_gradient_max_abs"].attrs["description"] = (
+        "Maximum absolute optimizer-reported objective gradient in solver "
+        "parameter coordinates; not comparable across backends/scalings"
+    )
     for k, v in distribution_ref.__dict__.items():
         ds[k] = array_on_cell(v)
     for k, v in distribution_cfact.__dict__.items():

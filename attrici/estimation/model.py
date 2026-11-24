@@ -16,6 +16,28 @@ from joblib import Memory
 from loguru import logger
 
 
+def fit_diagnostics(result):
+    """Return fit diagnostics, using unknown values when no result is available."""
+    values = {
+        "fit_converged": -1,
+        "fit_status": np.nan,
+        "fit_evaluations": np.nan,
+        "fit_iterations": np.nan,
+        "fit_gradient_max_abs": np.nan,
+        "fit_message": "No result; evaluation limit or interruption possible",
+    }
+    if result is not None:
+        values["fit_converged"] = int(result.success)
+        values["fit_status"] = getattr(result, "status", np.nan)
+        values["fit_evaluations"] = getattr(result, "nfev", np.nan)
+        values["fit_iterations"] = getattr(result, "nit", np.nan)
+        values["fit_message"] = str(result.message)
+        gradient = getattr(result, "jac", None)
+        if gradient is not None and np.size(gradient):
+            values["fit_gradient_max_abs"] = float(np.max(np.abs(gradient)))
+    return values
+
+
 class Parameter:
     """Base class for model parameters."""
 
