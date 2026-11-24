@@ -387,11 +387,28 @@ def fit_and_detrend_cell(
         return
 
     if trace is not None:
+        original_scaling = variable.scaling
         variable.scaling = {
             k[len("scaling_") :]: v
             for k, v in trace.items()
             if k.startswith("scaling_")
         }
+
+        if set(original_scaling) != set(variable.scaling):
+            raise ValueError(
+                "Trace scaling is incompatible with this variable configuration"
+            )
+        saved_scale = np.asarray(variable.scaling.get("scale", 1))
+        if not np.isfinite(saved_scale).all() or np.any(saved_scale <= 0):
+            raise ValueError("Trace scaling must be finite and positive")
+        if not np.isfinite(variable.scaling.get("datamin", 0)).all():
+            raise ValueError("Trace scaling minimum must be finite")
+        # Keep masked values while expressing observations in the fitted scale.
+        variable.y_scaled = (
+            variable.y_scaled * original_scaling.get("scale", 1)
+            + original_scaling.get("datamin", 0)
+            - variable.scaling.get("datamin", 0)
+        ) / variable.scaling.get("scale", 1)
 
     statistical_model = variable.create_model(
         model_class,
