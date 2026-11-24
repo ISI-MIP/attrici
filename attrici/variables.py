@@ -98,7 +98,7 @@ def rescale(scaled_data, scaling):
     return scaled_data * scaling["scale"]
 
 
-def scale_to_unity(data):
+def scale_to_unity(data, calibration_times=None):
     """
     Scale data linearly to unity range (map min to 0, max to 1).
 
@@ -106,6 +106,8 @@ def scale_to_unity(data):
     ----------
     data : xarray.DataArray
         Data to be scaled.
+    calibration_times : array-like, optional
+        Timestamps used for min/max; the resulting scale applies to all data.
 
     Returns
     -------
@@ -114,9 +116,10 @@ def scale_to_unity(data):
     dict
         Dictionary containing the scaling information - keys are "datamin" and "scale".
     """
-    datamin = data.min()
-    scale = data.max() - datamin
-    scaled_data = (data - datamin) / scale
+    reference = data if calibration_times is None else data.sel(time=calibration_times)
+    datamin = reference.min()
+    scale = reference.max() - datamin
+    scaled_data = (data - datamin) / scale if scale.item() > 0 else data * np.nan
     return scaled_data, {"datamin": datamin.item(), "scale": scale.item()}
 
 
@@ -319,9 +322,9 @@ class Tas(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, calibration_times=None):
         self.validate(data)
-        self.y_scaled, self.scaling = scale_to_unity(data)
+        self.y_scaled, self.scaling = scale_to_unity(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
@@ -360,16 +363,16 @@ class Pr(Variable):
     """Dry day threshold in kg m-2 s-1; "dry day" == 0.1mm/day / (86400s/day)"""
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, calibration_times=None):
         self.validate(data)
-        self.y_scaled, self.scaling = self.scale(data)
+        self.y_scaled, self.scaling = self.scale(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
         check_bounds(data, lower=0.0)
         check_units(data, "kg m-2 s-1")
 
-    def scale(self, data):
+    def scale(self, data, calibration_times=None):
         """
         Precipitation specific scaling function.
 
@@ -391,11 +394,16 @@ class Pr(Variable):
             (scaled_data <= 0).sum().item(),
         )
         scaled_data[scaled_data <= 0] = np.nan
-        if not scaled_data.notnull().any().item():
+        reference = (
+            scaled_data
+            if calibration_times is None
+            else scaled_data.sel(time=calibration_times)
+        )
+        if not reference.notnull().any().item():
             return scaled_data, {"scale": np.nan}
         try:
             fa, _, fscale = stats.gamma.fit(
-                scaled_data[~np.isnan(scaled_data)],
+                reference[~np.isnan(reference)],
                 floc=0,
             )
             scale = fscale * fa**0.5
@@ -501,9 +509,9 @@ class Rlds(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, calibration_times=None):
         self.validate(data)
-        self.y_scaled, self.scaling = scale_to_unity(data)
+        self.y_scaled, self.scaling = scale_to_unity(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
@@ -535,9 +543,9 @@ class Ps(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, calibration_times=None):
         self.validate(data)
-        self.y_scaled, self.scaling = scale_to_unity(data)
+        self.y_scaled, self.scaling = scale_to_unity(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
@@ -682,13 +690,13 @@ class Rsds(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data, legacy_scaling=False):
+    def __init__(self, data, legacy_scaling=False, calibration_times=None):
         self.legacy_scaling = legacy_scaling
         self.validate(data)
         if legacy_scaling:
             self.y_scaled, self.scaling = self.scale_legacy(data)
         else:
-            self.y_scaled, self.scaling = scale_to_unity(data)
+            self.y_scaled, self.scaling = scale_to_unity(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
@@ -747,16 +755,16 @@ class Tasrange(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, calibration_times=None):
         self.validate(data)
-        self.y_scaled, self.scaling = self.scale(data)
+        self.y_scaled, self.scaling = self.scale(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
         check_bounds(data, lower=0.0)
         check_units(data, "K")
 
-    def scale(self, data):
+    def scale(self, data, calibration_times=None):
         """
         Tasrange-specific scaling funtion.
 
@@ -773,9 +781,12 @@ class Tasrange(Variable):
             The scaling information - contains the key "scale".
         """
         data = mask_thresholded(data, lower_threshold=0.01)
-        datamin = data.min()
-        scale = data.max() - datamin
-        scaled_data = data / scale
+        reference = (
+            data if calibration_times is None else data.sel(time=calibration_times)
+        )
+        datamin = reference.min()
+        scale = reference.max() - datamin
+        scaled_data = data / scale if scale.item() > 0 else data * np.nan
         logger.info(
             "Min, max after scaling: {}, {}",
             scaled_data.min().item(),
@@ -809,16 +820,16 @@ class Wind(Variable):
     """
 
     # docstr-coverage:inherited
-    def __init__(self, data):
+    def __init__(self, data, calibration_times=None):
         self.validate(data)
-        self.y_scaled, self.scaling = self.scale(data)
+        self.y_scaled, self.scaling = self.scale(data, calibration_times)
 
     # docstr-coverage:inherited
     def validate(self, data):
         check_bounds(data, lower=0.0)
         check_units(data, "m s-1")
 
-    def scale(self, data):
+    def scale(self, data, calibration_times=None):
         """
         Wind-specific scaling funtion.
 
@@ -835,9 +846,12 @@ class Wind(Variable):
             The scaling information - contains the key "scale".
         """
         data = mask_thresholded(data, lower_threshold=0.01)
-        datamin = data.min()
-        scale = data.max() - datamin
-        scaled_data = data / scale
+        reference = (
+            data if calibration_times is None else data.sel(time=calibration_times)
+        )
+        datamin = reference.min()
+        scale = reference.max() - datamin
+        scaled_data = data / scale if scale.item() > 0 else data * np.nan
         logger.info(
             "Min, max after scaling: {}, {}",
             scaled_data.min().item(),
@@ -864,7 +878,7 @@ class Wind(Variable):
         return rescale(scaled_data, self.scaling)
 
 
-def create_variable(variable, data, legacy_rsds_scaling=False):
+def create_variable(variable, data, legacy_rsds_scaling=False, calibration_times=None):
     """
     Returns a Variable instance based on a string abbreviation.
 
@@ -879,6 +893,8 @@ def create_variable(variable, data, legacy_rsds_scaling=False):
         Observation data for the variable
     legacy_rsds_scaling : bool
         If True, use the previous fixed 0-501 scaling for rsds.
+    calibration_times : array-like, optional
+        Observation timestamps used to derive scaling, applied to all supplied data.
 
     Returns
     -------
@@ -901,5 +917,11 @@ def create_variable(variable, data, legacy_rsds_scaling=False):
     if variable not in MODEL_FOR_VAR:
         raise ValueError(f"Variable {variable} not supported.")
     if variable == "rsds":
-        return MODEL_FOR_VAR[variable](data, legacy_scaling=legacy_rsds_scaling)
-    return MODEL_FOR_VAR[variable](data)
+        return MODEL_FOR_VAR[variable](
+            data,
+            legacy_scaling=legacy_rsds_scaling,
+            calibration_times=calibration_times,
+        )
+    if variable in ("hurs", "tasskew"):
+        return MODEL_FOR_VAR[variable](data)
+    return MODEL_FOR_VAR[variable](data, calibration_times=calibration_times)

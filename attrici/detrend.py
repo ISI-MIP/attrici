@@ -63,6 +63,8 @@ class Config:
     """Optional start date for deriving GMT scaling"""
     gmt_calibration_stop: date | None = None
     """Optional stop date for deriving GMT scaling"""
+    legacy_full_period_scaling: bool = False
+    """Use v1.1.0 full-application scaling and Fourier bounds"""
     mask_file: Path | None = None
     """Optional path to file with masking information"""
     trace_file: Path | None = None
@@ -377,6 +379,7 @@ def fit_and_detrend_cell(
         config.variable,
         data,
         legacy_rsds_scaling=config.legacy_rsds_scaling,
+        calibration_times=None if config.legacy_full_period_scaling else subset_times,
     )
 
     if not variable.y_scaled.notnull().any().item():
@@ -394,8 +397,11 @@ def fit_and_detrend_cell(
         model_class,
         predictor.sel(time=subset_times),
         modes=ModesDescription(
-            number=config.modes, legacy_reference=subset_times.time.min()
-        ),  # TODO allow for non-legacy configuration
+            number=config.modes,
+            reference_time=data.time.min()
+            if config.legacy_full_period_scaling
+            else np.asarray(subset_times).min(),
+        ),
         window_size=config.window_size,
     )
 
@@ -405,6 +411,8 @@ def fit_and_detrend_cell(
             # the following are used to define the result from the cache perspective
             # (hence, changes in these would result in new computation)
             {
+                "legacy_full_period_scaling": config.legacy_full_period_scaling,
+                "legacy_rsds_scaling": config.legacy_rsds_scaling,
                 "data": data,
                 "modes": config.modes,
                 "window_size": config.window_size,
@@ -641,8 +649,8 @@ def fit_and_detrend_cell(
                 model_class,
                 predictor,
                 modes=ModesDescription(
-                    number=config.modes, legacy_reference=predictor.time.min()
-                ),  # TODO allow for non-legacy configuration
+                    number=config.modes, reference_time=predictor.time.min()
+                ),
                 window_size=config.window_size,
             )
             new_trace = statistical_model.fit()
@@ -783,13 +791,68 @@ def detrend(config: Config):
         (obs_data.time >= startdate) & (obs_data.time <= stopdate)
     ]
 
-    if config.full_extrapolation:
-        # `gmt.time` is a subset of `obs_data.time` (e.g. every 10th day)
-        # hence, interpolate these values to the full time series
-        # the last few days are extrapolated
-        gmt_on_obs_times = gmt.interp(
-            time=obs_data.time, kwargs={"fill_value": "extrapolate"}
-        )
+    if len(subset_times) == 0:
+        raise ValueError("No observations in fitting period")
+
+    calibration_start = config.gmt_calibration_start
+    calibration_stop = config.gmt_calibration_stop
+    if not config.legacy_full_period_scaling:
+        if calibration_start is None:
+            calibration_start = config.start_date
+        if calibration_stop is None:
+            calibration_stop = config.stop_date
+    calibrated = calibration_start is not None or calibration_stop is not None
+    if calibrated or config.full_extrapolation:
+        if len(gmt.time) <= 1:
+            raise ValueError(
+                "GMT file must have at least 2 time steps to derive interval"
+            )
+        if (gmt.time.diff("time") <= np.timedelta64(0, "ns")).any() or (
+            obs_data.time.diff("time") <= np.timedelta64(0, "ns")
+        ).any():
+            raise ValueError(
+                "GMT and observation timestamps must be strictly increasing"
+            )
+        # As in v1.1.0-extended, allow one equidistant GMT sampling interval.
+        tolerance = gmt.time[1] - gmt.time[0]
+        if (
+            abs(gmt.time.min() - obs_data.time.min()) > tolerance
+            or abs(gmt.time.max() - obs_data.time.max()) > tolerance
+        ):
+            raise ValueError(
+                "GMT and observations must cover the same period "
+                "within one GMT interval"
+            )
+        if config.full_extrapolation:
+            gmt_on_obs_times = gmt.interp(
+                time=obs_data.time, kwargs={"fill_value": "extrapolate"}
+            )
+        else:
+            gmt_on_obs_times = gmt.interp(
+                time=obs_data.time,
+                kwargs={
+                    "fill_value": (gmt.values[0], gmt.values[-1]),
+                    "bounds_error": False,
+                },
+            )
+        if calibration_stop is not None:
+            stop = np.datetime64(calibration_stop)
+            calibration_gmt = gmt.sel(time=slice(None, stop))
+            if not len(calibration_gmt.time):
+                raise ValueError("No GMT samples on or before calibration stop")
+            gmt_on_obs_times = gmt_on_obs_times.where(
+                obs_data.time > stop,
+                calibration_gmt.interp(
+                    time=obs_data.time,
+                    kwargs={
+                        "fill_value": (
+                            calibration_gmt.values[0],
+                            calibration_gmt.values[-1],
+                        ),
+                        "bounds_error": False,
+                    },
+                ),
+            )
     else:
         t_scaled = (obs_data.time - obs_data.time.min()) / (
             obs_data.time.max() - obs_data.time.min()
@@ -797,12 +860,12 @@ def detrend(config: Config):
         gmt_on_obs_times = xr.DataArray(
             np.interp(t_scaled, np.linspace(0, 1, len(gmt)), gmt),
             coords={"time": obs_data.time},
-            dims=("time",),
+            dims="time",
         )
     gmt_scaled = scale_gmt_to_calibration_period(
         gmt_on_obs_times,
-        calibration_start=config.gmt_calibration_start,
-        calibration_stop=config.gmt_calibration_stop,
+        calibration_start=calibration_start,
+        calibration_stop=calibration_stop,
     )
 
     if config.solver == "pymc5":

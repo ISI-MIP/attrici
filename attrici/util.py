@@ -99,8 +99,8 @@ def calc_oscillations(t, modes):
     numpy.ndarray
         Array of oscillation values.
     """
-    if modes.legacy_reference is not None:
-        t_scaled = (t - modes.legacy_reference) / (
+    if modes.reference_time is not None:
+        t_scaled = (t - modes.reference_time) / (
             np.timedelta64(365, "D") + np.timedelta64(6, "h")
         )
     else:

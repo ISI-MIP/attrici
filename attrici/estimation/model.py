@@ -58,14 +58,13 @@ class ModesDescription:
     ----------
     number : int
         The number of modes to use for the oscillations.
-    legacy_reference : np.datetime64 or None
-        Reference datetime for legacy mode (which started oscillation at the beginning
-        of the time series). If `None`, modes are calculated based on day-of-year as in
-        the paper.
+    reference_time : np.datetime64 or None
+        Fourier phase origin. Use the calibration start, or the application start
+        for v1.1.0 full-period preprocessing. If None, use day-of-year instead.
     """
 
     number: int
-    legacy_reference: np.datetime64 | None
+    reference_time: np.datetime64 | None
 
 
 class Model:

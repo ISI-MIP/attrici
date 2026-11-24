@@ -269,6 +269,13 @@ def add_parser(subparsers):
     )
     group.add_argument("--progressbar", action="store_true", help="Show progress bar")
     group.add_argument(
+        "--legacy-full-period-scaling",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Derive observation/GMT scaling and Fourier bounds from the full "
+        "application period",
+    )
+    group.add_argument(
         "--report-variables",
         nargs="+",
         default=Config.__dataclass_fields__["report_variables"].default,
@@ -290,12 +297,12 @@ def add_parser(subparsers):
     group.add_argument(
         "--start-date",
         type=iso_date,
-        help="Start date for the detrending period",
+        help="Inclusive calibration start for model fitting and scaling",
     )
     group.add_argument(
         "--stop-date",
         type=iso_date,
-        help="Stop date for the detrending period",
+        help="Inclusive calibration stop for model fitting and scaling",
     )
     group.add_argument(
         "--task-id",
