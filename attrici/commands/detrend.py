@@ -82,6 +82,7 @@ Run parameters:
 """
 
 import argparse
+from dataclasses import MISSING
 from datetime import date
 from pathlib import Path
 
@@ -89,6 +90,18 @@ from attrici.commands import add_config_argument
 from attrici.detrend import Config, detrend
 
 MODES_DEFAULT = 4
+
+
+class _ConfigHelpFormatter(argparse.ArgumentDefaultsHelpFormatter):
+    def _get_help_string(self, action):
+        field = Config.__dataclass_fields__.get(action.dest)
+        if (
+            action.default == argparse.SUPPRESS
+            and field is not None
+            and field.default is not MISSING
+        ):
+            return f"{action.help} (default: {field.default})"
+        return super()._get_help_string(action)
 
 
 def run(args):
@@ -101,13 +114,13 @@ def run(args):
         Command-line arguments
     """
     config_dict = vars(args).copy()
-    del config_dict["config"]
+    config_dict.pop("config", None)
     del config_dict["print_config"]
     del config_dict["func"]
 
     config = Config(**config_dict)
 
-    if args.modes is None and args.window_size is None:
+    if config.modes is None and config.window_size is None:
         config.modes = MODES_DEFAULT
 
     if args.print_config:
@@ -171,17 +184,20 @@ def add_parser(subparsers):
     subparsers : argparse._SubParsersAction
         The subparsers object to which the new parser will be added.
     """
+    # Apply Config defaults only after merging TOML and explicit CLI options.
     parser = subparsers.add_parser(
         "detrend",
         help="Detrend a dataset",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        formatter_class=_ConfigHelpFormatter,
         allow_abbrev=False,
+        argument_default=argparse.SUPPRESS,
     )
     add_config_argument(parser)
 
     parser.add_argument(
         "--print-config",
         action="store_true",
+        default=False,
         help="Print current config as TOML and exit",
     )
 
@@ -197,7 +213,6 @@ def add_parser(subparsers):
         "--gmt-variable",
         type=str,
         help="(SSA-smoothed) Global Mean Temperature variable name",
-        default=Config.__dataclass_fields__["gmt_variable"].default,
     )
     group.add_argument(
         "--gmt-calibration-start",
@@ -247,13 +262,11 @@ def add_parser(subparsers):
     group.add_argument(
         "--window-size",
         type=int,
-        default=Config.__dataclass_fields__["window_size"].default,
         help="Size of the window around each day of the year. Must be an odd number.",
     )
     group.add_argument(
         "--bootstrap-sample-count",
         type=int,
-        default=Config.__dataclass_fields__["bootstrap_sample_count"].default,
         help="Number of bootstrap samples",
     )
     group.add_argument(
@@ -290,20 +303,17 @@ def add_parser(subparsers):
     group.add_argument(
         "--report-variables",
         nargs="+",
-        default=Config.__dataclass_fields__["report_variables"].default,
         help="Variables to report, e.g. `--report-variables y cfact logp`",
     )
     group.add_argument(
         "--seed",
         type=int,
-        default=Config.__dataclass_fields__["seed"].default,
         help="Seed for deterministic randomisation",
     )
     group.add_argument(
         "--solver",
         type=str,
         choices=["pymc5", "scipy", "pymc3"],
-        default="pymc5",
         help="Solver library for statistical modelling",
     )
     group.add_argument(
@@ -319,26 +329,22 @@ def add_parser(subparsers):
     group.add_argument(
         "--task-id",
         type=int,
-        default=Config.__dataclass_fields__["task_id"].default,
         help="Task ID for parallel processing",
     )
     group.add_argument(
         "--task-count",
         type=int,
-        default=Config.__dataclass_fields__["task_count"].default,
         help="Number of tasks for parallel processing",
     )
     group.add_argument(
         "--compile-timeout",
         type=int,
-        default=Config.__dataclass_fields__["compile_timeout"].default,
         help="Timeout for PyMC5 model compilation in s",
     )
 
     group.add_argument(
         "--timeout",
         type=int,
-        default=Config.__dataclass_fields__["timeout"].default,
         help="Maximum time in seconds for sampler for a single grid cell",
     )
     group.add_argument(
@@ -349,7 +355,6 @@ def add_parser(subparsers):
     group.add_argument(
         "--logp-threshold",
         type=float,
-        default=Config.__dataclass_fields__["logp_threshold"].default,
         help=(
             "Replace cfact with original y values when cell logp is below this "
             "threshold; use -inf to disable"
