@@ -809,18 +809,27 @@ def detrend(config: Config):
     obs_dataset = xr.open_dataset(config.input_file)
     obs_data = obs_dataset[config.variable]
 
-    # check if dimensions are correct
-    if "lat" not in obs_data.dims or "lon" not in obs_data.dims:
+    # Compact CDO selections store latitude/longitude on a shared cell dimension.
+    compact_cells = set(obs_data.dims) == {"time", "ncells"}
+    if compact_cells:
+        if obs_data.lat.dims != ("ncells",) or obs_data.lon.dims != ("ncells",):
+            raise ValueError("Compact inputs need latitude/longitude for each cell")
+    elif "lat" not in obs_data.dims or "lon" not in obs_data.dims:
         if "latitude" in obs_data.dims and "longitude" in obs_data.dims:
             obs_data = obs_data.rename({"latitude": "lat", "longitude": "lon"})
         else:
             raise ValueError(
                 "Input data must have lat and lon dimensions(or latitude and longitude)"
             )
-    if set(obs_data.dims) != {"lat", "lon", "time"}:
+    if not compact_cells and set(obs_data.dims) != {"lat", "lon", "time"}:
         raise ValueError("Input data must have dimensions lat, lon, time")
 
-    obs_data = obs_data.stack(latlon=("lat", "lon"))
+    if compact_cells:
+        obs_data = obs_data.set_index(ncells=["lat", "lon"]).rename(ncells="latlon")
+        if not obs_data.indexes["latlon"].is_unique:
+            raise ValueError("Compact inputs contain duplicate cell coordinates")
+    else:
+        obs_data = obs_data.stack(latlon=("lat", "lon"))
 
     if config.cells:
         try:
