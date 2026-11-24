@@ -318,7 +318,10 @@ def add_parser(subparsers):
     group.add_argument(
         "--report-variables",
         nargs="+",
-        help="Variables to report, e.g. `--report-variables y cfact logp`",
+        help=(
+            "Variables to report, e.g. `--report-variables cfact gof_ks`; "
+            "log_likelihood is available for scipy and pymc5"
+        ),
     )
     group.add_argument(
         "--seed",

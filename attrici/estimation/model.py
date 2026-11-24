@@ -130,6 +130,10 @@ class Model:
         """
         raise NotImplementedError
 
+    def estimate_log_likelihood(self, trace, **kwargs):
+        """Estimate the observation log-likelihood at the fitted parameters."""
+        raise NotImplementedError
+
     def estimate_distribution(self, trace, predictor, **kwargs):
         """
         Estimate the distribution of the model given specific predictor values.

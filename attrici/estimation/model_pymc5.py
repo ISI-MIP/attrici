@@ -712,6 +712,16 @@ class ModelPymc5(Model):
         """
         return trace["logp"]
 
+    def estimate_log_likelihood(self, trace, **kwargs):
+        """Estimate the observation log-likelihood at the fitted MAP point."""
+        log_likelihood = self._model.compile_logp(
+            vars=self._model.observed_RVs,
+            sum=True,
+        )
+        initial_point = self._model.initial_point()
+        point = {name: trace[name] for name in initial_point}
+        return float(log_likelihood(point))
+
     def estimate_distribution(self, trace, predictor, progressbar=False, **kwargs):
         """
         Estimate the distribution parameters based on a trace.

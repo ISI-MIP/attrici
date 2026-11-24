@@ -40,6 +40,7 @@ import xarray as xr
 from loguru import logger
 from tqdm import tqdm
 
+from attrici.distributions import BernoulliGamma
 from attrici.estimation.model import ModesDescription
 from attrici.util import get_data_provenance_metadata, timeit
 from attrici.variables import create_variable
@@ -330,6 +331,35 @@ def write_trace(config, trace, lat, lon):
     logger.info("Saved trace to {}", trace_filename)
 
 
+def goodness_of_fit(distribution, observed, valid, dry=None, seed=0):
+    """Compare the observations' fitted CDF probabilities with Uniform(0, 1).
+    Return the Kolmogorov-Smirnov statistic: the largest absolute difference
+    between their empirical CDF and the uniform CDF, or NaN for empty/invalid data.
+    """
+    quantiles = np.asarray(distribution.cdf(observed)).copy()
+    if isinstance(distribution, BernoulliGamma):
+        probabilities = np.broadcast_to(distribution.p, quantiles.shape)
+        quantiles[dry] = (
+            np.random.default_rng(seed).random(np.count_nonzero(dry))
+            * probabilities[dry]
+        )
+    quantiles = quantiles[np.asarray(valid, dtype=bool)]
+    if (
+        not quantiles.size
+        or not np.isfinite(quantiles).all()
+        or np.any((quantiles < 0) | (quantiles > 1))
+    ):
+        return np.nan
+    quantiles.sort()
+    n = quantiles.size
+    return float(
+        max(
+            np.max(np.arange(1, n + 1) / n - quantiles),
+            np.max(quantiles - np.arange(n) / n),
+        )
+    )
+
+
 def fit_and_detrend_cell(
     config, data, predictor, subset_times, model_class, trace=None
 ):
@@ -485,6 +515,15 @@ def fit_and_detrend_cell(
     if config.fit_only:
         return
 
+    # Evaluate likelihood before prediction changes the PyMC predictor data.
+    log_likelihood = None
+    if config.solver == "pymc3" and "log_likelihood" in config.report_variables:
+        raise ValueError("log_likelihood is not supported by the pymc3 solver")
+    if config.solver != "pymc3" and (
+        "all" in config.report_variables or "log_likelihood" in config.report_variables
+    ):
+        log_likelihood = statistical_model.estimate_log_likelihood(trace)
+
     logger.info("Starting quantile mapping")
 
     distribution_ref = statistical_model.estimate_distribution(
@@ -602,6 +641,42 @@ def fit_and_detrend_cell(
             "replaced": array_on_cell(replaced),
         },
     )
+    if "all" in config.report_variables or "gof_ks" in config.report_variables:
+        fit_distribution = statistical_model.estimate_distribution(
+            trace,
+            predictor=predictor.sel(time=subset_times),
+            progressbar=config.progressbar,
+        )
+        fit_data = data.sel(time=subset_times)
+        fit_observed = variable.y_scaled.sel(time=subset_times)
+        valid = np.isfinite(fit_data)
+        if config.variable != "pr":
+            valid &= np.isfinite(fit_observed)
+        distance = goodness_of_fit(
+            fit_distribution,
+            fit_observed,
+            valid,
+            dry=np.asarray(fit_data <= variable.THRESHOLD)
+            if config.variable == "pr"
+            else None,
+            seed=config.seed,
+        )
+        ds["gof_ks"] = xr.DataArray(
+            [[distance]],
+            coords={"lat": [data.lat], "lon": [data.lon]},
+            dims=("lat", "lon"),
+            attrs={
+                "long_name": "Fitting-period PIT Kolmogorov-Smirnov distance",
+                "units": "1",
+                "description": "Smaller is better; descriptive distance, no p-value",
+            },
+        )
+    if log_likelihood is not None:
+        ds["log_likelihood"] = xr.DataArray(
+            [[log_likelihood]],
+            coords={"lat": [data.lat], "lon": [data.lon]},
+            dims=("lat", "lon"),
+        )
     for k, v in distribution_ref.__dict__.items():
         ds[k] = array_on_cell(v)
     for k, v in distribution_cfact.__dict__.items():
