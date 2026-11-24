@@ -387,7 +387,12 @@ def fit_and_detrend_cell(
         calibration_times=None if config.legacy_full_period_scaling else subset_times,
     )
 
-    if not variable.y_scaled.notnull().any().item():
+    scale = np.asarray(variable.scaling.get("scale", 1))
+    if not np.isfinite(scale).all() or np.any(scale <= 0):
+        logger.warning("Invalid scaling for lat,lon {:g},{:g} - skipping", lat, lon)
+        return
+
+    if not np.isfinite(variable.y_scaled).any().item():
         logger.warning("No valid data for lat,lon {:g},{:g} - skipping", lat, lon)
         return
 

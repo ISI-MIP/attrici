@@ -411,6 +411,11 @@ class Pr(Variable):
         )
         if not reference.notnull().any().item():
             return scaled_data, {"scale": np.nan}
+        if reference.min().item() == reference.max().item():
+            logger.warning(
+                "Wet-day intensities have no variation; cannot derive scaling"
+            )
+            return scaled_data * np.nan, {"scale": np.nan}
         try:
             fa, _, fscale = stats.gamma.fit(
                 reference[~np.isnan(reference)],
@@ -420,7 +425,7 @@ class Pr(Variable):
             scaled_data = scaled_data / scale
         except ValueError as e:
             logger.warning("Failed to fit to derive scaling: {}", e)
-            return scaled_data, {"scale": np.nan}
+            return scaled_data * np.nan, {"scale": np.nan}
 
         logger.info(
             "Min, max after scaling: {}, {}",
