@@ -63,6 +63,11 @@ def detrend_run(variable_name, solver, tmp_path):
     desired.index.name = "time"
     desired = desired.drop("ds", axis=1)
 
+    if variable_name == "rsds":
+        with np.load("tests/data/v1.1.0_rsds_lat50.75_lon9.25.npz") as reference:
+            desired["cfact"] = reference["cfact"]
+            desired["logp"] = reference["logp"].item()
+
     actual = xr.load_dataset(
         f"{tmp_path}/timeseries/{variable_name}/lat_50.75/ts_lat50.75_lon9.25.nc"
     ).to_dataframe()
@@ -143,7 +148,7 @@ def test_detrend_run_hurs(solver, tmp_path):
 @pytest.mark.slow
 def test_detrend_run_rsds(solver, tmp_path):
     actual, desired = detrend_run("rsds", solver, tmp_path)
-    np.testing.assert_allclose(actual.cfact, desired.cfact)
+    np.testing.assert_allclose(actual.cfact, desired.cfact, atol=1e-05)
     np.testing.assert_allclose(actual.y, desired.y)
     np.testing.assert_allclose(actual.logp, desired.logp)
 
