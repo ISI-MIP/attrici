@@ -13,6 +13,7 @@ import logging
 import shutil
 import tempfile
 from dataclasses import dataclass
+from functools import cache
 from typing import Callable
 
 import numpy as np
@@ -28,6 +29,8 @@ from attrici.util import calc_oscillations, collect_windows
 logging.getLogger("pymc").setLevel(logging.WARNING)
 
 
+# Repeated detrend calls must not reassign PyTensor's immutable compilation settings.
+@cache
 def initialize(compile_timeout, use_tmp_compiledir):
     """Initialize the PyMC5 backend."""
 
