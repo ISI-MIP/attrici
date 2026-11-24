@@ -739,6 +739,8 @@ class Rsds(Variable):
             self.y_scaled, self.scaling = self.scale_legacy(data)
         else:
             self.y_scaled, self.scaling = scale_to_unity(data, calibration_times)
+            # Polar-night zeros are structural, not samples from a continuous Normal.
+            self.y_scaled = self.y_scaled.where(data > 0)
 
     # docstr-coverage:inherited
     def validate(self, data):
@@ -748,7 +750,7 @@ class Rsds(Variable):
 
     def scale_legacy(self, data):
         """
-        Previous rsds scaling: mask zeros and divide by fixed maximum 501 W m-2.
+        v1.1.0 rsds scaling: mask zeros and divide by fixed maximum 501 W m-2.
         """
         scale = 501.0
         scaled_data = mask_thresholded(data, lower_threshold=0.0) / scale
@@ -784,7 +786,9 @@ class Rsds(Variable):
             if legacy
             else distribution_ref.map_quantile_to(self.y_scaled, distribution_cfact)
         )
-        res[res <= 0] = np.nan
+        # Min/max scaling maps the observed minimum, not physical zero, to zero.
+        nonpositive = res <= 0 if self.legacy_scaling else self.rescale(res) <= 0
+        res[nonpositive] = np.nan
         return res
 
     # docstr-coverage:inherited

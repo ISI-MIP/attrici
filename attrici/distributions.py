@@ -113,6 +113,10 @@ class Normal(Distribution):
     mu: float | ArrayLike
     sigma: float | ArrayLike
 
+    def map_quantile_to(self, y, other):
+        """Map normal quantiles directly, avoiding CDF saturation in either tail."""
+        return other.mu + (y - self.mu) * other.sigma / self.sigma
+
     # docstr-coverage:inherited
     def cdf(self, y):
         return stats.norm.cdf(y, loc=self.mu, scale=self.sigma)
