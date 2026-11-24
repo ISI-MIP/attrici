@@ -565,6 +565,12 @@ def fit_and_detrend_cell(
     cfact = variable.rescale(cfact_scaled)
     cfact.attrs = data.attrs
 
+    mapping_nonfinite = (
+        np.isfinite(data.values)
+        & np.isfinite(variable.y_scaled.values)
+        & ~np.isfinite(cfact.values)
+    )
+    observation_replaced = ~np.isfinite(cfact.values)
     replaced = np.zeros_like(cfact)
     indices = cfact.isnull()
     cfact[indices] = data[indices]
@@ -593,6 +599,7 @@ def fit_and_detrend_cell(
             config.logp_threshold,
         )
         cfact[:] = data
+        observation_replaced[:] = True
 
     # check if resulting data is also valid
     variable.validate(cfact)
@@ -693,6 +700,14 @@ def fit_and_detrend_cell(
     ds["fit_gradient_max_abs"].attrs["description"] = (
         "Maximum absolute optimizer-reported objective gradient in solver "
         "parameter coordinates; not comparable across backends/scalings"
+    )
+    ds["mapping_nonfinite"] = array_on_cell(
+        mapping_nonfinite.astype("int8"),
+        attrs={"description": "Non-finite mapping of an eligible observation"},
+    )
+    ds["observation_replaced"] = array_on_cell(
+        observation_replaced.astype("int8"),
+        attrs={"description": "Observation fallback applied"},
     )
     for k, v in distribution_ref.__dict__.items():
         ds[k] = array_on_cell(v)
