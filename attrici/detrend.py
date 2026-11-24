@@ -116,6 +116,8 @@ class Config:
     """Treat missing precipitation as dry days as in v1.1.0."""
     legacy_hurs_bounds: bool = False
     """Reject humidity above 100 percent as in v1.1.0."""
+    legacy_quantile_mapping: bool = False
+    """Use v1.1.0 CDF/PPF and precipitation mapping."""
     logp_threshold: float = -300
     """Replace cfact with original y values when cell logp is below this threshold"""
 
@@ -504,7 +506,11 @@ def fit_and_detrend_cell(
             )
 
     cfact_scaled = variable.y_scaled.astype(np.float64)
-    cfact_scaled[:] = variable.quantile_mapping(distribution_ref, distribution_cfact)
+    cfact_scaled[:] = variable.quantile_mapping(
+        distribution_ref,
+        distribution_cfact,
+        legacy=config.legacy_quantile_mapping,
+    )
     cfact = variable.rescale(cfact_scaled)
     cfact.attrs = data.attrs
 

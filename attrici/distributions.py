@@ -155,17 +155,27 @@ class BernoulliGamma(Distribution):
     nu: float | ArrayLike
 
     # docstr-coverage:inherited
-    def cdf(self, y):
-        return self.p + (1 - self.p) * stats.gamma.cdf(
-            y, self.nu**2.0, scale=self.mu / self.nu**2.0
-        )
+    def cdf(self, y, legacy=False):
+        if legacy:
+            # Preserve v1.1.0 arithmetic order for extreme-tail reproducibility.
+            sigma = self.mu / self.nu
+            shape, scale = self.mu**2.0 / sigma**2.0, sigma**2.0 / self.mu
+        else:
+            shape, scale = self.nu**2.0, self.mu / self.nu**2.0
+        return self.p + (1 - self.p) * stats.gamma.cdf(y, shape, scale=scale)
 
     # docstr-coverage:inherited
-    def invcdf(self, quantile):
+    def invcdf(self, quantile, legacy=False):
+        if legacy:
+            # Preserve v1.1.0 arithmetic order for extreme-tail reproducibility.
+            sigma = self.mu / self.nu
+            shape, scale = self.mu**2.0 / sigma**2.0, sigma**2.0 / self.mu
+        else:
+            shape, scale = self.nu**2.0, self.mu / self.nu**2.0
         return stats.gamma.ppf(
             (quantile - self.p) / (1 - self.p),
-            self.nu**2.0,
-            scale=self.mu / self.nu**2.0,
+            shape,
+            scale=scale,
         )
 
     # docstr-coverage:inherited

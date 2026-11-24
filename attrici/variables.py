@@ -302,7 +302,7 @@ class Variable:
         """
         raise NotImplementedError
 
-    def quantile_mapping(self, distribution_ref, distribution_cfact):
+    def quantile_mapping(self, distribution_ref, distribution_cfact, legacy=False):
         """
         Map data to respective quantile in the reference distribution.
 
@@ -318,6 +318,8 @@ class Variable:
         xarray.DataArray
             Data mapped to the respective quantile in the reference distribution.
         """
+        if legacy:
+            return distribution_cfact.invcdf(distribution_ref.cdf(self.y_scaled))
         return distribution_ref.map_quantile_to(self.y_scaled, distribution_cfact)
 
 
@@ -460,13 +462,17 @@ class Pr(Variable):
         )
 
     # docstr-coverage:inherited
-    def quantile_mapping(self, distribution_ref, distribution_cfact):
+    def quantile_mapping(self, distribution_ref, distribution_cfact, legacy=False):
         # make it a numpy array, so we can combine smoothly with d data frame.
         y = self.y_scaled.values.copy()
         dry_day = np.isnan(y)
         y[dry_day] = 0
-        quantile = distribution_ref.cdf(y)
-        mapped = distribution_ref.map_quantile_to(y, distribution_cfact)
+        quantile = distribution_ref.cdf(y, legacy=legacy)
+        mapped = (
+            distribution_cfact.invcdf(quantile, legacy=True)
+            if legacy
+            else distribution_ref.map_quantile_to(y, distribution_cfact)
+        )
 
         # case of p smaller p'
         # the probability of a dry day is higher in the counterfactual day
@@ -502,7 +508,12 @@ class Pr(Variable):
         # map these dry days to wet, which are not dry in obs and
         # wet in counterfactual
         randomly_map_to_wet = np.logical_and(~do_normal_qm_1, map_to_wet)
-        cfact[randomly_map_to_wet] = mapped[randomly_map_to_wet]
+        if legacy:
+            cfact[randomly_map_to_wet] = mapped[randomly_map_to_wet]
+        else:
+            randomly_map_to_wet &= wetter_cf & dry_day
+            wet_values = distribution_cfact.invcdf(random_dry_day_q)
+            cfact[randomly_map_to_wet] = wet_values[randomly_map_to_wet]
         # else: leave zero (from np.zeros)
         logger.info("Days originally dry: {}", dry_day.sum().item())
         logger.info("Days made wet: {}", randomly_map_to_wet.sum().item())
@@ -695,12 +706,16 @@ class Tasskew(Variable):
         )
 
     # docstr-coverage:inherited
-    def quantile_mapping(self, distribution_ref, distribution_cfact):
+    def quantile_mapping(self, distribution_ref, distribution_cfact, legacy=False):
         """
         nan values are not quantile-mapped. 100% humidity happens mainly at the
         poles.
         """
-        res = distribution_cfact.invcdf(distribution_ref.cdf(self.y_scaled))
+        res = (
+            distribution_cfact.invcdf(distribution_ref.cdf(self.y_scaled))
+            if legacy
+            else distribution_ref.map_quantile_to(self.y_scaled, distribution_cfact)
+        )
         res[res >= 1] = np.nan
         res[res <= 0] = np.nan
         return res
@@ -759,12 +774,16 @@ class Rsds(Variable):
         )
 
     # docstr-coverage:inherited
-    def quantile_mapping(self, distribution_ref, distribution_cfact):
+    def quantile_mapping(self, distribution_ref, distribution_cfact, legacy=False):
         """
         nan values are not quantile-mapped. 0 rsds happens mainly in the polar
         night.
         """
-        res = distribution_cfact.invcdf(distribution_ref.cdf(self.y_scaled))
+        res = (
+            distribution_cfact.invcdf(distribution_ref.cdf(self.y_scaled))
+            if legacy
+            else distribution_ref.map_quantile_to(self.y_scaled, distribution_cfact)
+        )
         res[res <= 0] = np.nan
         return res
 

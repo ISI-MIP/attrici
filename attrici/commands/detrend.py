@@ -282,6 +282,11 @@ def add_parser(subparsers):
     )
     group.add_argument("--progressbar", action="store_true", help="Show progress bar")
     group.add_argument(
+        "--legacy-quantile-mapping",
+        action="store_true",
+        help="Use v1.1.0 CDF/PPF and precipitation mapping",
+    )
+    group.add_argument(
         "--legacy-hurs-bounds",
         action="store_true",
         help="Reject humidity above 100 percent as in v1.1.0",
