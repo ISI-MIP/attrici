@@ -118,6 +118,8 @@ class Config:
     """Reject humidity above 100 percent as in v1.1.0."""
     legacy_quantile_mapping: bool = False
     """Use v1.1.0 CDF/PPF and precipitation mapping."""
+    legacy_v1_1: bool = False
+    """Enable the v1.1.0 model and mapping compatibility preset."""
     logp_threshold: float = -300
     """Replace cfact with original y values when cell logp is below this threshold"""
 
@@ -386,9 +388,9 @@ def fit_and_detrend_cell(
     variable = create_variable(
         config.variable,
         data,
-        legacy_rsds_scaling=config.legacy_rsds_scaling,
-        legacy_pr_missing_values=config.legacy_pr_missing_values,
-        legacy_hurs_bounds=config.legacy_hurs_bounds,
+        legacy_rsds_scaling=config.legacy_rsds_scaling or config.legacy_v1_1,
+        legacy_pr_missing_values=config.legacy_pr_missing_values or config.legacy_v1_1,
+        legacy_hurs_bounds=config.legacy_hurs_bounds or config.legacy_v1_1,
         calibration_times=None if config.legacy_full_period_scaling else subset_times,
     )
 
@@ -433,7 +435,15 @@ def fit_and_detrend_cell(
             reference_time=data.time.min()
             if config.legacy_full_period_scaling
             else np.asarray(subset_times).min(),
-            legacy_nu_priors=config.legacy_nu_priors,
+            legacy_nu_priors=config.legacy_nu_priors or config.legacy_v1_1,
+            legacy_period_end=(
+                data.time.max()
+                if config.legacy_full_period_scaling
+                else np.asarray(subset_times).max()
+            )
+            if config.legacy_v1_1
+            else None,
+            legacy_bernoulli=config.legacy_v1_1,
         ),
         window_size=config.window_size,
     )
@@ -445,9 +455,11 @@ def fit_and_detrend_cell(
             # (hence, changes in these would result in new computation)
             {
                 "legacy_full_period_scaling": config.legacy_full_period_scaling,
-                "legacy_rsds_scaling": config.legacy_rsds_scaling,
-                "legacy_nu_priors": config.legacy_nu_priors,
-                "legacy_pr_missing_values": config.legacy_pr_missing_values,
+                "legacy_fourier_calculation": config.legacy_v1_1,
+                "legacy_rsds_scaling": config.legacy_rsds_scaling or config.legacy_v1_1,
+                "legacy_nu_priors": config.legacy_nu_priors or config.legacy_v1_1,
+                "legacy_pr_missing_values": config.legacy_pr_missing_values
+                or config.legacy_v1_1,
                 "variable": config.variable,
                 "data": data.values,
                 "time": data.time.values,
@@ -509,7 +521,7 @@ def fit_and_detrend_cell(
     cfact_scaled[:] = variable.quantile_mapping(
         distribution_ref,
         distribution_cfact,
-        legacy=config.legacy_quantile_mapping,
+        legacy=config.legacy_quantile_mapping or config.legacy_v1_1,
     )
     cfact = variable.rescale(cfact_scaled)
     cfact.attrs = data.attrs
@@ -532,7 +544,7 @@ def fit_and_detrend_cell(
 
     logp = statistical_model.estimate_logp(trace)
 
-    if logp < config.logp_threshold:
+    if not config.legacy_v1_1 and logp < config.logp_threshold:
         logger.info(
             "Cell lat,lon {:g},{:g} has logp {} below threshold {}; "
             "replacing cfact with original values",
@@ -694,7 +706,9 @@ def fit_and_detrend_cell(
                 modes=ModesDescription(
                     number=config.modes,
                     reference_time=predictor.time.min(),
-                    legacy_nu_priors=config.legacy_nu_priors,
+                    legacy_nu_priors=config.legacy_nu_priors or config.legacy_v1_1,
+                    legacy_period_end=data.time.max() if config.legacy_v1_1 else None,
+                    legacy_bernoulli=config.legacy_v1_1,
                 ),
                 window_size=config.window_size,
             )
