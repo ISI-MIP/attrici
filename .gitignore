@@ -13,3 +13,4 @@ runscripts/
 tests/data/output/
 venv/
 .coverage
+build/
