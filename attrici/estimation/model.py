@@ -63,11 +63,14 @@ class ModesDescription:
         for v1.1.0 full-period preprocessing. If None, use day-of-year instead.
     legacy_nu_priors : bool
         Use the v1.1.0 prior exception for nu coefficients.
+    legacy_period_end : np.datetime64 or None
+        Period end used to retain the v1.1.0 Fourier operation order.
     """
 
     number: int
     reference_time: np.datetime64 | None
     legacy_nu_priors: bool = False
+    legacy_period_end: np.datetime64 | None = None
 
     def seasonal_prior_sigma(self, name, pair):
         """Return the coefficient-pair prior, including the v1.1.0 nu exception."""

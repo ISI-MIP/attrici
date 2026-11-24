@@ -99,6 +99,15 @@ def calc_oscillations(t, modes):
     numpy.ndarray
         Array of oscillation values.
     """
+    if modes.reference_time is not None and modes.legacy_period_end is not None:
+        duration = modes.legacy_period_end - modes.reference_time
+        if duration == np.timedelta64(0, "D"):
+            raise ValueError("v1.1.0 Fourier calculation requires more than one day")
+        period = 365.25 / float(duration / np.timedelta64(1, "D"))
+        t_scaled = (t - modes.reference_time) / duration
+        frequencies = 2 * np.pi * np.arange(1, modes.number + 1) / period
+        x = frequencies * t_scaled.values[:, None]
+        return np.concatenate((np.cos(x), np.sin(x)), axis=1)
     if modes.reference_time is not None:
         t_scaled = (t - modes.reference_time) / (
             np.timedelta64(365, "D") + np.timedelta64(6, "h")
