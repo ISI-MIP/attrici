@@ -65,12 +65,15 @@ class ModesDescription:
         Use the v1.1.0 prior exception for nu coefficients.
     legacy_period_end : np.datetime64 or None
         Period end used to retain the v1.1.0 Fourier operation order.
+    legacy_bernoulli : bool
+        Retain the v1.1.0 Bernoulli logit likelihood and probability adjustment.
     """
 
     number: int
     reference_time: np.datetime64 | None
     legacy_nu_priors: bool = False
     legacy_period_end: np.datetime64 | None = None
+    legacy_bernoulli: bool = False
 
     def seasonal_prior_sigma(self, name, pair):
         """Return the coefficient-pair prior, including the v1.1.0 nu exception."""

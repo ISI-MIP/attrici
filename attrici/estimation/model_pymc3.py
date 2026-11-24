@@ -270,10 +270,8 @@ class AttriciGLMPymc3:
                 f"{self.name}_predictor",
                 predictor,
             )
-            return pm.Deterministic(
-                self.name,
-                self.link(self.build_linear_model(oscillations, predictor)),
-            )
+            self.linear_predictor = self.build_linear_model(oscillations, predictor)
+            return pm.Deterministic(self.name, self.link(self.linear_predictor))
 
         def set_predictor_data(self, data):
             """
@@ -425,6 +423,7 @@ class ModelPymc3(Model):
                 for name, parameter in parameters.items()
             }
 
+            legacy_bernoulli = modes is not None and modes.legacy_bernoulli
             # Keep v1.1.0 parameter order below; it can affect fitted values.
             if distribution == distributions.BernoulliGamma:
                 observed_gamma = observed.sel(time=observed.notnull())
@@ -438,10 +437,15 @@ class ModelPymc3(Model):
                 )
 
                 pm.Deterministic("logp", self._model.logpt)
+                bernoulli_parameter = (
+                    {"logit_p": self._parameter_models["p"].linear_predictor}
+                    if legacy_bernoulli
+                    else {"p": p}
+                )
                 pm.Bernoulli(
                     "observation_bernoulli",
-                    p=p,
                     observed=np.isnan(observed.values).astype(int),
+                    **bernoulli_parameter,
                 )
                 pm.Gamma(
                     "observation_gamma",

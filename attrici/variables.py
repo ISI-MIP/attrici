@@ -219,6 +219,12 @@ def invlogit(x):
     return 1 / (1 + np.exp(-x))
 
 
+def legacy_invlogit(x):
+    """Retain PyMC3 3.7's endpoint adjustment for v1.1.0 precipitation."""
+    eps = np.finfo(float).eps
+    return (1 - 2 * eps) / (1 + np.exp(-x)) + eps
+
+
 class Variable:
     """
     Climate variable base class.
@@ -423,10 +429,16 @@ class Pr(Variable):
     def create_model(self, statistical_model_class, predictor, **kwargs):
         observation = self.y_scaled.sel(time=predictor.time)
 
+        modes = kwargs.get("modes")
+        probability_link = (
+            legacy_invlogit
+            if modes is not None and modes.legacy_bernoulli
+            else invlogit
+        )
         return statistical_model_class(
             distribution=distributions.BernoulliGamma,
             parameters={
-                "p": AttriciGLM.Parameter(link=invlogit, dependent=True),
+                "p": AttriciGLM.Parameter(link=probability_link, dependent=True),
                 "mu": AttriciGLM.Parameter(link=np.exp, dependent=True),
                 "nu": AttriciGLM.Parameter(link=np.exp, dependent=False),
             },
