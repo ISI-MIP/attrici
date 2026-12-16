@@ -22,7 +22,11 @@ OUT="${DIR}/attrici-v1.1.0-extended-${SHORT}.sif"
 echo "Building ${OUT} from ${DEF} (commit ${SHA})"
 singularity build --force "$OUT" "$DEF"
 
-version="$(singularity exec "$OUT" python -c "import attrici; print(attrici.__version__)")"
+# --cleanenv/--pwd: cwd is bind-mounted by default, so `exec` from the
+# attrici checkout would import the host package (e.g. g437e7d5) instead
+# of the commit cloned into the image.
+version="$(singularity exec --cleanenv --pwd /opt/attrici "$OUT" \
+  python -c "import attrici; print(attrici.__version__)")"
 echo "Installed attrici ${version}"
 if ! grep -qi "g${SHORT}" <<<"$version"; then
   echo "ERROR: expected attrici.__version__ to contain g${SHORT}" >&2
