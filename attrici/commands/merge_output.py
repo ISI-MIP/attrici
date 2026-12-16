@@ -162,12 +162,20 @@ def run(args):
                     for i, dim in enumerate(var.dims):
                         if dim in args.chunksizes:
                             chunksizes[i] = args.chunksizes[dim]
+            # Text diagnostics (e.g. fit_message from the MAP fit) must be written
+            # as netCDF string variables: netCDF4 cannot fill a variable created
+            # from a fixed-length numpy unicode dtype ("<U52"), rejects Ellipsis
+            # indices for vlen strings, and rejects chunksize lists containing
+            # None for them. So: str dtype, no chunking, explicit index below.
+            is_text = not np.issubdtype(var.dtype, np.number)
+            if is_text:
+                chunksizes = None
             nc.createVariable(
                 var_name,
-                var.dtype,
+                str if is_text else var.dtype,
                 var.dims,
                 chunksizes=chunksizes,
-                fill_value=var.attrs.get("_FillValue", None),
+                fill_value=None if is_text else var.attrs.get("_FillValue", None),
                 zlib=True,
             )
             for attr in var.attrs:
@@ -196,11 +204,16 @@ def run(args):
                         for dim in var.dims
                     )
                     fill_val = var.attrs.get("_FillValue")
-                    if fill_val is None:
+                    is_text = not np.issubdtype(var.dtype, np.number)
+                    if is_text:
+                        fill_val = ""
+                    elif fill_val is None:
                         fill_val = (
                             np.nan if np.issubdtype(var.dtype, np.floating) else 0
                         )
-                    arr = np.full(shape, fill_val, dtype=var.dtype)
+                    arr = np.full(
+                        shape, fill_val, dtype=object if is_text else var.dtype
+                    )
                     for (lat, lon), ds in tqdm(
                         data_by_cell.items(),
                         desc=f"Merging {var_name}",
@@ -222,7 +235,15 @@ def run(args):
                         # we assume lat and lon are in the last two places of dimension
                         # current input (var) has only one of each lat/lon, select it
                         # and put it into the right position in the output (nc)
-                        nc[var_name][..., lat_index, lon_index] = var.values[..., 0, 0]
+                        value = var.values[..., 0, 0]
+                        if np.issubdtype(var.dtype, np.number):
+                            nc[var_name][..., lat_index, lon_index] = value
+                        else:
+                            # netCDF4 rejects Ellipsis indices for vlen strings
+                            nc[var_name][
+                                (slice(None),) * (var.ndim - 2)
+                                + (lat_index, lon_index)
+                            ] = str(value)
                     # Write non-spatial variables once (they are the same for all cells)
                     else:
                         nc[var_name][:] = var.values
